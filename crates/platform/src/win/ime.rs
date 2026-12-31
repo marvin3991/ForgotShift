@@ -22,8 +22,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::focus::Focus;
 use super::{hwnd, inject};
 use crate::timing::{
-    IME_AFTER_ANSWER_MS, IME_NO_ANSWER_POLL_MS, IME_NO_ANSWER_WAIT_MS, IME_SET_ATTEMPTS, IME_SETTLE_MS, LAYOUT_POLL_MS,
-    LAYOUT_SWITCH_WAIT_MS, QUERY_TIMEOUT_MS,
+    IME_AFTER_ANSWER_MS, IME_NO_ANSWER_POLL_MS, IME_NO_ANSWER_WAIT_MS, IME_SET_ATTEMPTS, IME_SETTLE_MS,
+    IME_TAP_WAIT_MS, LAYOUT_POLL_MS, LAYOUT_SWITCH_WAIT_MS, QUERY_TIMEOUT_MS,
 };
 
 /// 查詢輸入法轉換模式的指令。Windows SDK 的 `immdev.h` 定義為 `0x0001`；
@@ -218,14 +218,33 @@ pub fn input_mode(focus: &Focus) -> InputMode {
     }
 }
 
-/// 把轉換模式的「本國文字」位元設成指定的值。回傳訊息有沒有送到。
-fn set_native(focus: &Focus, native: bool) -> bool {
-    let Some(ime) = ime_window(focus) else { return false };
-    let Some(mode) = control(ime, IMC_GETCONVERSIONMODE, 0) else { return false };
+/// 要求設定模式之後的結果。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SetOutcome {
+    /// 設定的訊息送出去了。
+    Sent,
+    /// 設定之前要先讀目前的模式，對方這一刻沒有回應（查詢逾時）：什麼都沒有送出去。
+    NoAnswer,
+    /// 其他原因設不了，例如沒有輸入法視窗。
+    Failed,
+}
+
+/// 把轉換模式的「本國文字」位元設成指定的值。
+fn set_native(focus: &Focus, native: bool) -> SetOutcome {
+    let Some(ime) = ime_window(focus) else { return SetOutcome::Failed };
+    let mode = match send_control(ime, IMC_GETCONVERSIONMODE, 0) {
+        Reply::Value(mode) => mode,
+        Reply::TimedOut => return SetOutcome::NoAnswer,
+        Reply::Failed => return SetOutcome::Failed,
+    };
     let native_bit = IME_CMODE_NATIVE.0 as usize;
     let wanted = if native { mode | native_bit } else { mode & !native_bit };
     // 模式是位元旗標，數值很小，轉成 isize 不會失真。
-    control(ime, IMC_SETCONVERSIONMODE as usize, wanted as isize).is_some()
+    match send_control(ime, IMC_SETCONVERSIONMODE as usize, wanted as isize) {
+        // 設定的訊息逾時也算送出：它已經排給對方，對方恢復之後會處理，而且是指定成某個模式，晚到也不會弄錯。
+        Reply::Value(_) | Reply::TimedOut => SetOutcome::Sent,
+        Reply::Failed => SetOutcome::Failed,
+    }
 }
 
 /// 要求輸入欄位改用指定的鍵盤配置，並等它生效。
@@ -297,45 +316,75 @@ pub fn is_english_layout(layout: isize) -> bool {
 trait SwitchSteps {
     /// 讀目前的模式。
     fn read(&mut self) -> Reading;
-    /// 把模式設成要的那一個。要先讀到目前的模式才設得了，對方沒有回應時等於沒做。
-    fn set(&mut self);
-    /// 單獨按一下 Shift：微軟注音預設的切換鍵。
+    /// 把模式設成要的那一個。要先讀到目前的模式才設得了，對方沒有回應時什麼都不會送出去。
+    fn set(&mut self) -> SetOutcome;
+    /// 單獨按一下 Shift：微軟注音預設的切換鍵。它是「切到另一邊」而不是指定模式，
+    /// 而且走的是鍵盤輸入的佇列，對方什麼時候處理不一定。
     fn tap_shift(&mut self);
     /// 使用者還在同一個輸入欄位。
     fn still_here(&mut self) -> bool;
     /// 從切換開始算起過了幾毫秒。
     fn elapsed_ms(&mut self) -> u64;
     fn wait_ms(&mut self, ms: u64);
-    /// 對方沒有回應，接下來要等它：讓呼叫端知道這一次會比平常久。
+    /// 接下來要等對方（它沒有回應，或是在等剛送出的 Shift 生效）：讓呼叫端知道這一次會比平常久。
+    /// 整個切換最多呼叫一次。
     fn waiting_for_answer(&mut self);
+}
+
+/// 等對方的這一輪狀態。
+#[derive(Default)]
+struct Patience {
+    /// 已經告訴過呼叫端「這一次會比平常久」。整個切換只說一次。
+    told: bool,
+    /// 對方第一次沒有回應之後，最晚等到什麼時候。只算一次，不會每停頓一次就重新計時。
+    no_answer_limit_ms: Option<u64>,
+}
+
+impl Patience {
+    fn tell(&mut self, steps: &mut dyn SwitchSteps) {
+        if !self.told {
+            self.told = true;
+            steps.waiting_for_answer();
+        }
+    }
+
+    /// 對方這一刻沒有回應。還要等的話先停一下、回傳 `true`；不等了回傳 `false`。
+    fn wait_for_answer(&mut self, steps: &mut dyn SwitchSteps) -> bool {
+        self.tell(steps);
+        let now_ms = steps.elapsed_ms();
+        let limit_ms = *self.no_answer_limit_ms.get_or_insert(now_ms.saturating_add(IME_NO_ANSWER_WAIT_MS));
+        // 使用者離開這個輸入欄位之後就不用等了：切好了他也不在這裡。
+        if now_ms >= limit_ms || !steps.still_here() {
+            return false;
+        }
+        steps.wait_ms(IME_NO_ANSWER_POLL_MS);
+        true
+    }
 }
 
 /// 把輸入法切到 `wanted`，並讀回來確認。`budget_ms` 是對方有回應時，從現在起最多可以花多久。
 ///
 /// 對方沒有回應時（例如它正忙著處理剛送進去的文字）不算在裡面：這時設定不進去，按 Shift 也無從確認，
 /// 所以只等，最多 [`IME_NO_ANSWER_WAIT_MS`]。等到它有回應，再給 [`IME_AFTER_ANSWER_MS`] 照平常的方式切換。
+/// 讀取沒有回應、和設定之前的那一次讀取沒有回應，都是這樣處理，都不算一次嘗試。
+///
+/// 最多嘗試 [`IME_SET_ATTEMPTS`] 次。前面幾次都用設定；設定送到了卻沒有作用，最後一次才改按 Shift。
+/// 按了 Shift 之後不再設定，只等它生效，最多 [`IME_TAP_WAIT_MS`]：它晚到的話會把後來設好的模式又切回去
+/// （2026-12-31 在虛擬機實際記到）。
 fn switch_with(steps: &mut dyn SwitchSteps, wanted: InputMode, budget_ms: u64) -> bool {
     let mut attempts = 0;
     let mut budget_ms = budget_ms;
-    // 對方第一次沒有回應之後，最晚等到什麼時候。整個切換只算一次，不會每停頓一次就重新計時。
-    let mut no_answer_limit_ms: Option<u64> = None;
+    let mut patience = Patience::default();
+    // 剛等過對方：它一恢復回應，要重新給一段時間切換。
     let mut waiting = false;
+    // 已經按過 Shift：之後只等它生效。
+    let mut tapped = false;
     loop {
         let Reading::Mode(mut current) = steps.read() else {
-            let now_ms = steps.elapsed_ms();
-            let limit_ms = match no_answer_limit_ms {
-                Some(limit_ms) => limit_ms,
-                None => {
-                    steps.waiting_for_answer();
-                    *no_answer_limit_ms.insert(now_ms.saturating_add(IME_NO_ANSWER_WAIT_MS))
-                }
-            };
-            // 使用者離開這個輸入欄位之後就不用等了：切好了他也不在這裡。
-            if now_ms >= limit_ms || !steps.still_here() {
+            if !patience.wait_for_answer(steps) {
                 return false;
             }
             waiting = true;
-            steps.wait_ms(IME_NO_ANSWER_POLL_MS);
             continue;
         };
         if waiting {
@@ -353,19 +402,40 @@ fn switch_with(steps: &mut dyn SwitchSteps, wanted: InputMode, budget_ms: u64) -
                 Reading::NoAnswer => continue,
             }
         }
-        if attempts == IME_SET_ATTEMPTS || steps.elapsed_ms() >= budget_ms {
+        if steps.elapsed_ms() >= budget_ms {
             return false;
         }
-        // 第二次改用微軟注音預設的切換鍵。只有在確定目前是另一個模式時才按：
+        if tapped {
+            // Shift 還沒生效：只等，不設定。設定了的話，晚到的 Shift 會把它又切回去。
+            steps.wait_ms(IME_NO_ANSWER_POLL_MS);
+            continue;
+        }
+        if attempts == IME_SET_ATTEMPTS {
+            return false;
+        }
+        // 最後一次改用微軟注音預設的切換鍵。只有在確定目前是另一個模式時才按：
         // 讀不到狀態時按下去無從確認結果，可能反而切錯。
         // 按鍵是送給目前有焦點的地方，所以還要確定使用者沒有離開這個輸入欄位，否則會切到別的程式的輸入法。
-        let still_here = steps.still_here();
-        if attempts == 1 && current != InputMode::Unknown && still_here {
+        let last = attempts + 1 == IME_SET_ATTEMPTS;
+        if last && current != InputMode::Unknown && steps.still_here() {
             steps.tap_shift();
-        } else {
-            steps.set();
+            tapped = true;
+            attempts += 1;
+            patience.tell(steps);
+            budget_ms = budget_ms.max(steps.elapsed_ms().saturating_add(IME_TAP_WAIT_MS));
+            continue;
         }
-        attempts += 1;
+        match steps.set() {
+            // 設定之前的讀取沒有回應，什麼都沒送出去：不算一次嘗試，等它恢復再來。
+            SetOutcome::NoAnswer => {
+                if !patience.wait_for_answer(steps) {
+                    return false;
+                }
+                waiting = true;
+                continue;
+            }
+            SetOutcome::Sent | SetOutcome::Failed => attempts += 1,
+        }
         steps.wait_ms(IME_SETTLE_MS);
     }
 }
@@ -383,8 +453,8 @@ impl SwitchSteps for WinSwitch<'_> {
         read_mode(self.focus)
     }
 
-    fn set(&mut self) {
-        set_native(self.focus, self.wanted == InputMode::Chinese);
+    fn set(&mut self) -> SetOutcome {
+        set_native(self.focus, self.wanted == InputMode::Chinese)
     }
 
     fn tap_shift(&mut self) {
@@ -457,8 +527,14 @@ mod tests {
         /// 從這個時間到 `silent_until_ms` 之間不回應任何查詢。
         silent_from_ms: u64,
         silent_until_ms: u64,
+        /// 停止回應的那段時間裡，開頭還答得出來的讀取次數：對方是在剛讀完之後才開始忙的。
+        reads_before_stall: usize,
         /// 設定模式有沒有作用。
         set_works: bool,
+        /// 按下 Shift 之後過多久對方才處理它。按鍵走的是輸入的佇列，對方忙的時候會晚到。
+        tap_delay_ms: u64,
+        /// 已經送出、還沒被處理的 Shift，各自最早什麼時候會被處理。
+        pending_taps: Vec<u64>,
         /// 使用者在這個時間離開輸入欄位。
         leaves_at_ms: Option<u64>,
         /// 依序做過的事：`set`、`tap`、`waiting`。
@@ -474,7 +550,10 @@ mod tests {
                 now_ms: 0,
                 silent_from_ms: 0,
                 silent_until_ms: 0,
+                reads_before_stall: 0,
                 set_works: true,
+                tap_delay_ms: 0,
+                pending_taps: Vec::new(),
                 leaves_at_ms: None,
                 done: Vec::new(),
             }
@@ -482,6 +561,30 @@ mod tests {
 
         fn silent(&self) -> bool {
             (self.silent_from_ms..self.silent_until_ms).contains(&self.now_ms)
+        }
+
+        /// 對方處理到期的 Shift：每一下都把模式切到另一邊。忙的時候不處理，等它恢復。
+        fn process_taps(&mut self) {
+            if self.silent() {
+                return;
+            }
+            let now_ms = self.now_ms;
+            let due = self.pending_taps.iter().filter(|&&at| at <= now_ms).count();
+            self.pending_taps.retain(|&at| at > now_ms);
+            for _ in 0..due {
+                self.mode = match self.mode {
+                    InputMode::English => InputMode::Chinese,
+                    InputMode::Chinese => InputMode::English,
+                    InputMode::Unknown => InputMode::Unknown,
+                };
+            }
+        }
+
+        /// 切換流程結束之後再過一段時間，輸入法停在哪個模式。
+        fn mode_after(&mut self, ms: u64) -> InputMode {
+            self.now_ms += ms;
+            self.process_taps();
+            self.mode
         }
 
         /// 沒有回應的查詢要等滿逾時才返回。
@@ -492,30 +595,35 @@ mod tests {
 
     impl SwitchSteps for FakeTarget {
         fn read(&mut self) -> Reading {
+            self.process_taps();
             if self.silent() {
-                self.time_out();
-                return Reading::NoAnswer;
+                if self.reads_before_stall == 0 {
+                    self.time_out();
+                    return Reading::NoAnswer;
+                }
+                self.reads_before_stall -= 1;
             }
             Reading::Mode(self.mode)
         }
 
-        fn set(&mut self) {
+        fn set(&mut self) -> SetOutcome {
+            self.process_taps();
             self.done.push("set");
             if self.silent() {
                 // 設定之前要先讀到目前的模式，讀不到就不會寫入。
                 self.time_out();
-            } else if self.set_works {
+                return SetOutcome::NoAnswer;
+            }
+            if self.set_works {
                 self.mode = self.wanted;
             }
+            SetOutcome::Sent
         }
 
         fn tap_shift(&mut self) {
             self.done.push("tap");
-            self.mode = match self.mode {
-                InputMode::English => InputMode::Chinese,
-                InputMode::Chinese => InputMode::English,
-                InputMode::Unknown => InputMode::Unknown,
-            };
+            self.pending_taps.push(self.now_ms + self.tap_delay_ms);
+            self.process_taps();
         }
 
         fn still_here(&mut self) -> bool {
@@ -552,10 +660,11 @@ mod tests {
     }
 
     #[test]
-    fn the_second_attempt_taps_shift_when_setting_had_no_effect() {
+    fn the_last_attempt_taps_shift_when_setting_twice_had_no_effect() {
         let mut target = FakeTarget { set_works: false, ..FakeTarget::english() };
         assert!(switch_with(&mut target, InputMode::Chinese, BUDGET_MS));
-        assert_eq!(target.done, ["set", "tap"]);
+        // 按 Shift 之後還要等它生效，所以也會告訴呼叫端這一次比較久。
+        assert_eq!(target.done, ["set", "set", "tap", "waiting"]);
     }
 
     #[test]
@@ -591,10 +700,10 @@ mod tests {
 
     #[test]
     fn waiting_for_an_answer_does_not_use_up_the_attempts() {
-        // 恢復之後設定沒有作用，還要能照原本的順序改按 Shift。
+        // 恢復之後設定沒有作用，還要能照原本的順序設定兩次、最後改按 Shift。呼叫端只被告知一次。
         let mut target = FakeTarget { silent_until_ms: MEASURED_STALL_MS, set_works: false, ..FakeTarget::english() };
         assert!(switch_with(&mut target, InputMode::Chinese, BUDGET_MS));
-        assert_eq!(target.done, ["waiting", "set", "tap"]);
+        assert_eq!(target.done, ["waiting", "set", "set", "tap"]);
     }
 
     #[test]
@@ -629,6 +738,63 @@ mod tests {
         };
         assert!(switch_with(&mut target, InputMode::Chinese, BUDGET_MS));
         assert_eq!(target.done, ["waiting"]);
+    }
+
+    /// 2026-12-31 用診斷版在虛擬機記到的情況（開機後第一次轉換）：切換一開始讀得到英文模式，
+    /// 接著記事本有 64 毫秒沒有回應，那一下 Shift 送出後過了 112 毫秒才被處理。
+    const MEASURED_SHORT_STALL_MS: u64 = 64;
+    const MEASURED_TAP_DELAY_MS: u64 = 112;
+    /// 切換結束之後再看多久。比量到的 Shift 延遲長得多，晚到的 Shift 一定已經被處理。
+    const LATER_MS: u64 = 1_000;
+
+    /// 剛讀完模式就開始忙的輸入欄位，按鍵也晚到。
+    fn busy_right_after_the_first_read(tap_delay_ms: u64) -> FakeTarget {
+        FakeTarget {
+            silent_until_ms: MEASURED_SHORT_STALL_MS,
+            reads_before_stall: 1,
+            tap_delay_ms,
+            ..FakeTarget::english()
+        }
+    }
+
+    #[test]
+    fn a_set_that_gets_no_answer_is_waited_for_and_shift_is_never_tapped() {
+        let mut target = busy_right_after_the_first_read(MEASURED_TAP_DELAY_MS);
+        assert!(switch_with(&mut target, InputMode::Chinese, BUDGET_MS));
+        // 第一次設定沒送到（對方沒有回應）：等它恢復再設定一次，不改按 Shift。
+        assert_eq!(target.done, ["set", "waiting", "set"]);
+        // 回報成功之後，模式不會自己變回去。
+        assert_eq!(target.mode_after(LATER_MS), InputMode::Chinese);
+    }
+
+    #[test]
+    fn reported_success_stays_true_whenever_the_shift_tap_would_have_landed() {
+        // Shift 不管晚多久才被處理，回報的結果都要和最後的模式一致。
+        for tap_delay_ms in (0..=300).step_by(10) {
+            let mut target = busy_right_after_the_first_read(tap_delay_ms);
+            let switched = switch_with(&mut target, InputMode::Chinese, BUDGET_MS);
+            let later = target.mode_after(LATER_MS);
+            assert!(switched, "Shift 晚 {tap_delay_ms} 毫秒時回報沒切成");
+            assert_eq!(later, InputMode::Chinese, "Shift 晚 {tap_delay_ms} 毫秒時最後不是中文");
+        }
+    }
+
+    #[test]
+    fn shift_is_the_last_resort_and_nothing_is_set_after_it() {
+        // 設定送得到但沒有作用的程式：設定兩次都沒用才按 Shift，之後只等它生效。
+        let mut target = FakeTarget { set_works: false, tap_delay_ms: MEASURED_TAP_DELAY_MS, ..FakeTarget::english() };
+        assert!(switch_with(&mut target, InputMode::Chinese, BUDGET_MS));
+        assert_eq!(target.done, ["set", "set", "tap", "waiting"]);
+        assert_eq!(target.mode_after(LATER_MS), InputMode::Chinese);
+    }
+
+    #[test]
+    fn a_shift_tap_that_never_takes_effect_ends_in_failure_without_more_setting() {
+        let mut target = FakeTarget { set_works: false, tap_delay_ms: u64::MAX / 2, ..FakeTarget::english() };
+        assert!(!switch_with(&mut target, InputMode::Chinese, BUDGET_MS));
+        assert_eq!(target.done, ["set", "set", "tap", "waiting"]);
+        // 等 Shift 生效有上限，不會一直等下去。
+        assert!(target.now_ms <= BUDGET_MS + IME_TAP_WAIT_MS + IME_SETTLE_MS, "花了 {} 毫秒", target.now_ms);
     }
 
     /// 在另一條執行緒建立一個看不見、只收訊息的視窗，回傳它的代碼與結束它的方法。

@@ -36,6 +36,9 @@ pub const IME_NO_ANSWER_POLL_MS: u64 = 10;
 /// 最多設定三次、每次等 [`IME_SETTLE_MS`] 再讀回來確認，約 120 毫秒；多留一點。
 pub const IME_AFTER_ANSWER_MS: u64 = 150;
 
+/// 送出一下 Shift 之後，最多等多久讓它生效。按鍵走的是輸入的佇列，對方忙的時候會晚被處理：
+/// 2026-12-31 在虛擬機的記事本量到 30 毫秒以內與 112 毫秒各一次，取較慢那一次的兩倍多。**起始值**。
+pub const IME_TAP_WAIT_MS: u64 = 300;
 /// 切換鍵盤配置（英文鍵盤換到微軟注音）之後最多等多久生效。
 pub const LAYOUT_SWITCH_WAIT_MS: u64 = 150;
 
