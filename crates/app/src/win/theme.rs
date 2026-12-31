@@ -57,8 +57,6 @@ pub const NAV_PADDING: i32 = 20;
 /// 目前分頁左側強調色條的寬度。
 pub const NAV_BAR_WIDTH: i32 = 3;
 
-/// 介面文字的字型。Windows 10 與 11 的繁體中文版都內建。
-pub const FONT_FACE: &str = "Microsoft JhengHei UI";
 /// 等寬字型，用在全英文的第三方授權內文。
 pub const MONO_FONT_FACE: &str = "Consolas";
 /// 勾選記號用的字型。

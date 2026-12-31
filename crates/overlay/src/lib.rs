@@ -9,7 +9,7 @@ pub mod design;
 mod win;
 
 #[cfg(windows)]
-pub use win::{Bitmap, Overlay, render_offscreen};
+pub use win::{Bitmap, Overlay, render_offscreen, ui_font_face};
 
 use forgotshift_state::OverlayTarget;
 

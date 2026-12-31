@@ -1,9 +1,11 @@
 //! Windows 的實作：Direct2D 畫在記憶體點陣圖上，再交給分層視窗顯示。
 
+mod font;
 mod paint;
 mod surface;
 mod window;
 
+pub use font::ui_font_face;
 pub use window::Overlay;
 
 use crate::Content;

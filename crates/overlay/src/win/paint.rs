@@ -22,7 +22,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWriteCreateFactory, IDWriteFactory, IDWriteTextLayout,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::core::{Result, w};
+use windows::core::{PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
 use super::surface::Surface;
@@ -69,6 +69,8 @@ const PIXEL_FORMAT: D2D1_PIXEL_FORMAT =
 
 /// 繪圖用的資源。建立一次，重複使用。
 pub struct Painter {
+    /// 文字用的字型名稱，以 0 結尾。
+    font_face: Vec<u16>,
     dwrite: IDWriteFactory,
     target: ID2D1DCRenderTarget,
     solid: ID2D1SolidColorBrush,
@@ -79,6 +81,12 @@ pub struct Painter {
 
 impl Painter {
     pub fn new() -> Result<Painter> {
+        Painter::with_font_face(super::font::ui_font_face())
+    }
+
+    /// 和 [`Painter::new`] 相同，但文字用指定名稱的字型。
+    pub fn with_font_face(face: &str) -> Result<Painter> {
+        let font_face: Vec<u16> = face.encode_utf16().chain(std::iter::once(0)).collect();
         // SAFETY：以下都是建立 COM 物件的呼叫，傳入的結構在呼叫期間有效。
         unsafe {
             let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
@@ -99,16 +107,16 @@ impl Painter {
             let hint_conic = conic_brush(&target, &HINT_GRADIENT)?;
             let warn_conic = conic_brush(&target, &WARN_GRADIENT)?;
             let button_flow = flow_brush(&target)?;
-            Ok(Painter { dwrite, target, solid, hint_conic, warn_conic, button_flow })
+            Ok(Painter { font_face, dwrite, target, solid, hint_conic, warn_conic, button_flow })
         }
     }
 
     fn layout(&self, text: &str, size: f32, weight: DWRITE_FONT_WEIGHT) -> Result<(IDWriteTextLayout, f32, f32)> {
         let units: Vec<u16> = text.encode_utf16().collect();
-        // SAFETY：字串常數以 0 結尾；`units` 和 `metrics` 在呼叫期間有效。
+        // SAFETY：字型名稱與字串常數都以 0 結尾；`units` 和 `metrics` 在呼叫期間有效。
         unsafe {
             let format = self.dwrite.CreateTextFormat(
-                w!("Microsoft JhengHei UI"),
+                PCWSTR(self.font_face.as_ptr()),
                 None,
                 weight,
                 DWRITE_FONT_STYLE_NORMAL,
@@ -491,5 +499,35 @@ impl Scene {
     /// 這個點落在哪個可以點的區域。按鈕排在整塊區域後面，所以從後面找起，按鈕優先。
     pub fn hit(&self, x: f32, y: f32) -> Option<OverlayTarget> {
         self.hits.iter().rev().find(|area| area.contains(x, y)).map(|area| area.target)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 一行夠長的英文字：不同字型量出來的寬度差很多，也超過提示框的最小寬度。
+    fn wide_notice() -> Content {
+        Content::Notice { text: "WWWWWWWWWWWWWWWWWWWWWWWW".to_owned() }
+    }
+
+    fn width_with(face: &str) -> u32 {
+        let painter = Painter::with_font_face(face).expect("建立繪圖資源");
+        Scene::compose(&painter, &wide_notice(), 1.0).expect("排版").width
+    }
+
+    #[test]
+    fn text_is_measured_with_the_given_font() {
+        // 等寬的 Consolas 和比例寬度的 Segoe UI，同一行字的寬度不同：指定的字型有被用到。
+        assert_ne!(width_with("Consolas"), width_with("Segoe UI"));
+    }
+
+    #[test]
+    fn a_font_that_is_not_installed_still_draws() {
+        // 名稱查不到時 Windows 會自己找替代的字型：不能因此畫不出來。
+        let painter = Painter::with_font_face("ForgotShift No Such Font 0123").expect("建立繪圖資源");
+        let scene = Scene::compose(&painter, &wide_notice(), 1.0).expect("排版");
+        let surface = Surface::new(scene.width, scene.height).expect("建立畫布");
+        painter.draw(&scene, &surface, None).expect("繪製");
     }
 }

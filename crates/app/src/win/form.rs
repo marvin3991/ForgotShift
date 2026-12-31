@@ -43,7 +43,7 @@ use super::gdi::{self, dc_brush};
 use super::icons;
 use super::theme::{
     ACCENT, BACKGROUND, BODY_FONT_SIZE, BORDER, CHECK_BOX_SIZE, CHECK_GAP, CHECK_MARK, DISABLED_TEXT, FIELD,
-    FIELD_PADDING, FONT_FACE, LIST_ROW_HEIGHT, MONO_FONT_FACE, MONO_FONT_SIZE, NAV_BAR_WIDTH, NAV_PADDING, PANEL,
+    FIELD_PADDING, LIST_ROW_HEIGHT, MONO_FONT_FACE, MONO_FONT_SIZE, NAV_BAR_WIDTH, NAV_PADDING, PANEL,
     PRIMARY_GRADIENT, PRIMARY_TEXT, ROW_PADDING, SELECTED, SMALL_FONT_SIZE, STRIP_GRADIENT, STRIP_HEIGHT,
     SYMBOL_FONT_FACE, TEXT, TEXT_DIM, TITLE_FONT_SIZE, WARN,
 };
@@ -195,13 +195,15 @@ impl Fonts {
     fn create(dpi: i32) -> Fonts {
         // FW_NORMAL 是 400、FW_BOLD 是 700，轉成 i32 不會失真。
         let (normal, bold) = (FW_NORMAL.0 as i32, FW_BOLD.0 as i32);
+        // 介面文字和提示框用同一個字型：微軟正黑體 UI，這台電腦沒有的話是系統預設的介面字型。
+        let face = forgotshift_overlay::ui_font_face();
         Fonts {
-            body: make_font(FONT_FACE, BODY_FONT_SIZE, dpi, normal, false),
-            small: make_font(FONT_FACE, SMALL_FONT_SIZE, dpi, normal, false),
-            bold: make_font(FONT_FACE, BODY_FONT_SIZE, dpi, bold, false),
-            title: make_font(FONT_FACE, TITLE_FONT_SIZE, dpi, bold, false),
+            body: make_font(face, BODY_FONT_SIZE, dpi, normal, false),
+            small: make_font(face, SMALL_FONT_SIZE, dpi, normal, false),
+            bold: make_font(face, BODY_FONT_SIZE, dpi, bold, false),
+            title: make_font(face, TITLE_FONT_SIZE, dpi, bold, false),
             mono: make_font(MONO_FONT_FACE, MONO_FONT_SIZE, dpi, normal, false),
-            link: make_font(FONT_FACE, BODY_FONT_SIZE, dpi, normal, true),
+            link: make_font(face, BODY_FONT_SIZE, dpi, normal, true),
             symbol: make_font(SYMBOL_FONT_FACE, SMALL_FONT_SIZE, dpi, bold, false),
         }
     }
