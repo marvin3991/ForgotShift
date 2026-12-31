@@ -88,6 +88,26 @@ pub fn glow_level(elapsed_ms: u64) -> f32 {
     GLOW_MIN_LEVEL + (1.0 - GLOW_MIN_LEVEL) * wave
 }
 
+// ── 字型 ──
+
+/// 介面文字想用的字型：微軟正黑體 UI。Windows 10 與 11 都內建。設定視窗和提示框都用它。
+pub const PREFERRED_FONT_FACE: &str = "Microsoft JhengHei UI";
+
+/// 決定介面文字用哪個字型。
+///
+/// 想用的那個有安裝就用它。沒有的話用系統預設的介面字型（`system_default`）。
+/// 連系統預設的都查不到、或是空的，就仍然回傳想用的那個，讓 Windows 自己找替代：
+/// 這和加上這個判斷之前的行為相同。
+pub fn choose_font_face(preferred_installed: bool, system_default: Option<&str>) -> &str {
+    if preferred_installed {
+        return PREFERRED_FONT_FACE;
+    }
+    match system_default.map(str::trim) {
+        Some(face) if !face.is_empty() => face,
+        _ => PREFERRED_FONT_FACE,
+    }
+}
+
 // ── 淡入淡出 ──
 
 /// 提示框從完全透明淡入到完全不透明的時間。
@@ -487,6 +507,27 @@ mod tests {
         // 工作區比提示框還小：對齊左上角。
         let tiny = ScreenRect { left: 100, top: 100, right: 200, bottom: 150 };
         assert_eq!(place(caret(120, 120), 300, 80, tiny, 8), (100, 100));
+    }
+
+    #[test]
+    fn the_preferred_font_is_used_when_it_is_installed() {
+        assert_eq!(PREFERRED_FONT_FACE, "Microsoft JhengHei UI");
+        assert_eq!(choose_font_face(true, Some("Segoe UI")), PREFERRED_FONT_FACE);
+        assert_eq!(choose_font_face(true, None), PREFERRED_FONT_FACE);
+    }
+
+    #[test]
+    fn without_the_preferred_font_the_system_default_is_used() {
+        assert_eq!(choose_font_face(false, Some("Segoe UI")), "Segoe UI");
+        // 名稱前後的空白不算在內。
+        assert_eq!(choose_font_face(false, Some(" Segoe UI ")), "Segoe UI");
+    }
+
+    #[test]
+    fn with_no_usable_system_default_the_preferred_name_is_kept() {
+        assert_eq!(choose_font_face(false, None), PREFERRED_FONT_FACE);
+        assert_eq!(choose_font_face(false, Some("")), PREFERRED_FONT_FACE);
+        assert_eq!(choose_font_face(false, Some("   ")), PREFERRED_FONT_FACE);
     }
 
     /// 兩個不透明度差不到 1%。

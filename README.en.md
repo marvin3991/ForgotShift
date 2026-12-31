@@ -242,4 +242,6 @@ The third-party components and their license texts are in [THIRD-PARTY-NOTICES.m
 
 The released exe contains parts of Microsoft's C and C++ runtime libraries (the Visual C++ runtime and the Universal C Runtime). That code stays under Microsoft's terms and is not covered by the MIT license.
 
+The program contains no font files. Its text uses Microsoft JhengHei UI, which ships with Windows; on a computer without that font it uses the system's default interface font.
+
 Unofficial project: it is not affiliated with Microsoft, LINE, Google or GitHub.

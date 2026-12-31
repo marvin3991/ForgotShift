@@ -240,4 +240,6 @@ cargo run --locked -p xtask -- notices --check
 
 發行的 exe 內含微軟的 C／C++ 執行階段（Visual C++ 執行階段與 Universal C Runtime）。那一部分適用微軟的條款，不在 MIT 的範圍內。
 
+程式沒有內含任何字型檔。介面文字用 Windows 內建的微軟正黑體 UI；電腦上沒有這個字型時，改用系統預設的介面字型。
+
 非官方聲明：本專案與 Microsoft、LINE、Google、GitHub 沒有關聯。
