@@ -4,7 +4,7 @@
 
 用微軟注音打字時忘了切到中文，會打出 `au/6wu0 vu84` 這種英數亂碼。ForgotShift 常駐在系統匣，在打字當下認出亂碼並顯示對應的中文，連按兩下 Shift 就換回中文。適用 Windows 11 微軟注音。
 
-> **狀態：1.0.0，第一個公開的版本。** 自動測試與 Windows 建置每次改動都會跑。實際打字的驗收只在一台 Windows 11 電腦和一台 Windows 11 虛擬機上做過，用到的程式是 LINE、Chrome、Edge、Excel 與記事本；其他電腦與其他程式沒有測過。下面的操作動畫與截圖是實際執行 `1.0.0` 發行版時擷取的，畫面上的造詞是示範資料。
+> **狀態：1.0.1。** 自動測試與 Windows 建置每次改動都會跑。實際打字的驗收只在一台 Windows 11 電腦和一台 Windows 11 虛擬機上做過，用到的程式是 LINE、Chrome、Edge、Excel 與記事本；其他電腦與其他程式沒有測過。下面的操作動畫與截圖是實際執行發行版時擷取的（關於頁是 `1.0.1`，其餘是 `1.0.0`，這兩版的畫面只差版本號），畫面上的造詞是示範資料。
 
 ![示範動畫：在記事本用英文模式打出注音亂碼，文字上方出現青綠色提示框顯示「與更好的自己相遇」，連按兩下 Shift 之後亂碼變成中文，提示框顯示「已轉成中文」](docs/images/demo.gif)
 
@@ -113,7 +113,7 @@ gh attestation verify .\ForgotShift.exe -R marvin3991/ForgotShift
 
 設定的「一般」頁，可以調整開機自動啟動與還原快捷鍵。其他頁是擋 Enter 與停用的程式清單、造詞來源、不提示清單。
 
-![關於頁：ForgotShift 版本 1.0.0、專案的 GitHub 連結、MIT License、Third-party licenses 按鈕與非官方聲明](docs/images/about.png)
+![關於頁：ForgotShift 版本 1.0.1、專案的 GitHub 連結、MIT License、Third-party licenses 按鈕與非官方聲明](docs/images/about.png)
 
 關於頁，顯示版本、專案連結與授權。第三方授權的全文也從這裡開啟。
 

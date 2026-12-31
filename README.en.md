@@ -4,7 +4,7 @@
 
 When you type with the Microsoft Bopomofo IME but forget to switch it to Chinese mode, you get strings such as `au/6wu0 vu84` instead of Chinese. ForgotShift sits in the system tray, recognizes such text while you type, shows the Chinese it stands for, and turns it into Chinese when you press Shift twice. It is made for the Microsoft Bopomofo IME on Windows 11.
 
-> **Status: 1.0.0, the first public version.** The automated tests and the Windows build run on every change. Acceptance testing with real typing was done on one Windows 11 computer and one Windows 11 virtual machine only, in LINE, Chrome, Edge, Excel and Notepad; other computers and other programs have not been tested. The demo animation and screenshots below were captured from the 1.0.0 release build while it was running; the phrases shown in them are demo data.
+> **Status: 1.0.1.** The automated tests and the Windows build run on every change. Acceptance testing with real typing was done on one Windows 11 computer and one Windows 11 virtual machine only, in LINE, Chrome, Edge, Excel and Notepad; other computers and other programs have not been tested. The demo animation and screenshots below were captured from release builds while they were running (the About page from 1.0.1, the rest from 1.0.0; the two versions look the same apart from the version number); the phrases shown in them are demo data.
 
 The interface of the program is in Traditional Chinese. Only the third-party licenses window is in English.
 
@@ -115,7 +115,7 @@ The tray icon menu has: pause for 10 minutes, pause until you resume, settings, 
 
 The General page of the settings, where you change the start-up option and the undo shortcut. The other pages hold the lists of programs where Enter is held back or ForgotShift is turned off, the phrase sources, and the no-hint list.
 
-![The About page: ForgotShift version 1.0.0, the GitHub link of the project, the MIT License, a Third-party licenses button and a disclaimer](docs/images/about.png)
+![The About page: ForgotShift version 1.0.1, the GitHub link of the project, the MIT License, a Third-party licenses button and a disclaimer](docs/images/about.png)
 
 The About page shows the version, the project link and the license. The full third-party license texts open from here.
 
