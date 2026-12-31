@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "forgotshift-app"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "forgotshift-engine",
  "forgotshift-hook",
@@ -20,11 +20,11 @@ dependencies = [
 
 [[package]]
 name = "forgotshift-engine"
-version = "1.0.0"
+version = "1.0.1"
 
 [[package]]
 name = "forgotshift-hook"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "forgotshift-engine",
  "forgotshift-state",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "forgotshift-overlay"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "forgotshift-hook",
  "forgotshift-state",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "forgotshift-platform"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "forgotshift-hook",
  "forgotshift-state",
@@ -52,14 +52,14 @@ dependencies = [
 
 [[package]]
 name = "forgotshift-state"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "forgotshift-engine",
 ]
 
 [[package]]
 name = "forgotshift-userdict"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "forgotshift-engine",
 ]
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde_json",
 ]
