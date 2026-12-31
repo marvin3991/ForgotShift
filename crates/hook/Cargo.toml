@@ -1,0 +1,29 @@
+[package]
+name = "forgotshift-hook"
+description = "鍵盤與滑鼠攔截。獨立執行緒，不做任何等待。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints.rust]
+# 呼叫 Windows API 需要 unsafe。每一處都要寫明為什麼安全。
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+
+[dependencies]
+forgotshift-state = { path = "../state" }
+
+[dev-dependencies]
+forgotshift-engine = { path = "../engine" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

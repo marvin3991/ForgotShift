@@ -1,0 +1,14 @@
+[package]
+name = "forgotshift-state"
+description = "提示、擋下、轉換、還原的狀態轉換。輸入事件、輸出動作，不呼叫任何作業系統功能。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+forgotshift-engine = { path = "../engine" }

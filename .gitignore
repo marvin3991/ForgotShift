@@ -1,0 +1,56 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+
+# Office 開檔時產生的暫存鎖定檔
+~$*
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+secrets.*
+
+# Rust 建置輸出
+target/
+
+# 真實的微軟注音造詞檔與匯出檔，一律不進版控
+*.UPT
+*.upt
+TCHFT*.DAT
+TCLRN*.IMD
+
+# 開發時的本機資料：真實造詞檔、設定檔、記錄檔都放這裡
+/local/
+
+# 執行時產生的記錄檔
+*.log
+logs/
+
+# 執行時的設定檔與不提示清單。不提示清單裡是打過的原文。
+# 用 --data-dir 指到 repo 裡 /local/ 以外的資料夾時，也不能進版控
+no-hint.json
+no-hint.json.*
+settings.json
+settings.json.*
+# 例外：Claude Code 的專案設定檔同名，那一個要能追蹤
+!/.claude/settings.json
+
+# 測試用的人工假檔案例外。後面的規則優先，所以這一條要排在上面那些忽略規則之後
+!**/tests/fixtures/**
+
+# 發行用的壓縮檔，以及 `cargo run -p xtask -- package` 收集發行檔的資料夾
+*.zip
+/dist/

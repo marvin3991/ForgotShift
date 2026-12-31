@@ -1,0 +1,156 @@
+# 推上 v 開頭的 tag 時執行：檢查、建置、打包，產生建置來源證明，建立草稿 Release。
+#
+# 草稿要人看過才發布：下載 exe、核對檢查碼、實際啟動一次、把更新說明填好，再按發布。
+# 這個 repo 開了「不可變更的 Release」，發布之後附件與 tag 都不能再改，所以檔案要在草稿階段就附齊。
+#
+# 檢查的步驟和 ci.yml 相同（畫面的檢查除外，那一項 ci.yml 對同一個 commit 做過），改的時候兩邊一起改。
+# 發行的 exe 只來自這一次執行，不經過任何人的電腦。
+#
+# 引用的 action 都固定在完整的 commit，註解是對應的版本。
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  licenses:
+    name: 授權清單與相依套件
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安裝固定版本的 Rust
+        run: |
+          rustup toolchain install
+          rustup show
+
+      # 版本固定，產生的清單才不會因為工具更新而改變。
+      - name: 安裝 cargo-about
+        run: cargo install cargo-about --locked --version 0.9.3 --features cli
+
+      - name: 第三方授權清單和 repo 一致
+        run: cargo run --locked -p xtask -- notices --check
+
+      - name: 沒有網路相關的套件
+        run: cargo run --locked -p xtask -- no-network
+
+  release:
+    name: 建置並建立草稿 Release
+    needs: licenses
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      # 建立草稿 Release 並上傳附件。
+      contents: write
+      # 產生建置來源證明要用到的兩項。
+      id-token: write
+      attestations: write
+    env:
+      # tag 的名稱經由環境變數交給指令，不直接寫進指令列。
+      TAG: ${{ github.ref_name }}
+    steps:
+      # 要確認 tag 指的 commit 在 main 上，所以取完整的歷史。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # 版本與元件寫在 rust-toolchain.toml，這一步會照著安裝。
+      - name: 安裝固定版本的 Rust
+        run: |
+          rustup toolchain install
+          rustup show
+
+      # tag 寫錯、或忘了改版本號就打 tag，在建置之前就停下。
+      - name: 確認 tag 和版本號一致
+        shell: pwsh
+        run: cargo run --locked -p xtask -- release-tag $env:TAG
+
+      - name: 確認 tag 指的 commit 在 main 上
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'tag 指的 commit 不在 main 上。發行只能從 main 上的 commit 做。' }
+
+      - name: 格式
+        run: cargo fmt --all -- --check
+
+      - name: 靜態檢查
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: 測試
+        run: cargo test --workspace --locked
+
+      - name: 建置發行版
+        run: cargo build --release --locked -p forgotshift-app
+
+      # exe 不能引用 winhttp.dll、wininet.dll、urlmon.dll；ws2_32.dll 出現時要查明原因。
+      - name: 檢查 exe 引用的程式庫
+        run: cargo run --locked -p xtask -- imports target/release/ForgotShift.exe
+
+      # 發行要附的四個檔案。收集之前會再檢查一次 exe，並確認內嵌的授權文字和 repo 相同。
+      - name: 收集發行檔
+        run: cargo run --locked -p xtask -- package target/release/ForgotShift.exe dist
+
+      # 檢查碼是工具自己算的，這裡用 Windows 內建的指令再算一次，兩邊要相同。
+      - name: 核對檢查碼
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lines = @(Get-Content dist/SHA256SUMS.txt)
+          if ($lines.Count -ne 3) { throw "SHA256SUMS.txt 應該有 3 行，實際 $($lines.Count) 行" }
+          foreach ($line in $lines) {
+            $expected, $name = $line -split '  ', 2
+            $actual = (Get-FileHash (Join-Path dist $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "$name 的檢查碼不符：清單 $expected，實際 $actual" }
+            "$name 相符"
+          }
+
+      # 讓下載的人可以用 gh attestation verify 確認這個 exe 是這個 repo 的這份流程建出來的。
+      - name: 產生建置來源證明
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/ForgotShift.exe
+
+      # 只建立草稿：四個檔案在這裡一次附齊，更新說明留給發布的人填。
+      - name: 建立草稿 Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG.Substring(1)
+          $notes = @(
+            '## 改了什麼',
+            '',
+            '（發布前填寫）',
+            '',
+            '## 是否建議更新',
+            '',
+            '（發布前填寫）',
+            '',
+            '## 核對下載的檔案',
+            '',
+            '下載 `ForgotShift.exe` 與 `SHA256SUMS.txt`，照 README 的「核對檔案」比對 SHA-256。',
+            '',
+            '裝有 GitHub CLI 的話，也可以確認這個 exe 是這個 repo 的發行流程建出來的：',
+            '',
+            '```powershell',
+            "gh attestation verify .\ForgotShift.exe -R $env:GITHUB_REPOSITORY",
+            '```'
+          ) -join "`n"
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
+          gh release create $env:TAG --draft --verify-tag --title "ForgotShift $version" --notes-file $notesFile dist/ForgotShift.exe dist/SHA256SUMS.txt dist/LICENSE dist/THIRD-PARTY-NOTICES.md
+          if ($LASTEXITCODE -ne 0) { throw '建立草稿 Release 失敗。' }

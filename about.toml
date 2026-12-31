@@ -1,0 +1,17 @@
+# cargo-about 的設定：產生 THIRD-PARTY-NOTICES.md 與檢查相依套件授權。
+# 清單以外的授權（包含 GPL、LGPL、AGPL）會讓檢查失敗。
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "CC0-1.0",
+]
+# 只看實際發行的平台。
+targets = ["x86_64-pc-windows-msvc"]
+# 本專案自己的 crate（publish = false）不列入第三方清單。
+private = { ignore = true }

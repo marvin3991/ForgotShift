@@ -1,0 +1,28 @@
+ForgotShift.exe is statically linked with parts of two Microsoft runtime libraries:
+
+- the Microsoft Visual C++ runtime library, part of the MSVC toolset that ships with
+  Visual Studio and the Visual Studio Build Tools;
+- the Universal C Runtime (UCRT), part of the Windows SDK.
+
+That code is Copyright (c) Microsoft Corporation and is not open source. The MIT
+license of ForgotShift covers ForgotShift's own source code only. It grants no rights
+to the Microsoft code inside ForgotShift.exe, which stays under Microsoft's terms.
+Those terms are not reproduced here:
+
+- Visual C++ runtime: the Microsoft Software License Terms for the Visual Studio
+  edition and version used for a given build, published at
+  https://visualstudio.microsoft.com/license-terms/
+- Universal C Runtime: the Microsoft Software License Terms for the Windows SDK,
+  published at https://learn.microsoft.com/legal/windows-sdk/license
+
+If you pass ForgotShift.exe on to others, the Microsoft code in it must stay under
+those terms. In particular, do not alter Microsoft's notices in it, and do not place
+it under a license that requires its source code to be disclosed or lets others
+modify it.
+
+As checked on 2026-12-30: the Windows SDK redistributable list
+(https://learn.microsoft.com/legal/windows-sdk/redist) names the UCRT static
+libraries as files that may be distributed when built into a program. Microsoft's
+deployment documentation describes static linking as one of the three ways to deploy
+the Microsoft C++ libraries, but the Visual Studio redistribution list does not name
+the static runtime libraries themselves.

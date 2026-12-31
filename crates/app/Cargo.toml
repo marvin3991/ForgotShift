@@ -1,0 +1,57 @@
+[package]
+name = "forgotshift-app"
+description = "ForgotShift 主程式：系統匣、設定、關於，以及把各模組接起來的背景執行緒。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "forgotshift_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ForgotShift"
+path = "src/main.rs"
+
+[lints.rust]
+# 呼叫 Windows API 需要 unsafe。每一處都要寫明為什麼安全。
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+
+[dependencies]
+forgotshift-engine = { path = "../engine" }
+forgotshift-hook = { path = "../hook" }
+forgotshift-overlay = { path = "../overlay" }
+forgotshift-state = { path = "../state" }
+forgotshift-userdict = { path = "../userdict" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+forgotshift-platform = { path = "../platform" }
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+# 把版本資訊和應用程式資訊清單（manifest）放進 exe。只在 Windows 上建置時有作用。
+winresource = { version = "0.1", default-features = false }

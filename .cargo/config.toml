@@ -1,0 +1,4 @@
+# 把 C 執行階段直接連結進 exe：使用者的電腦不需要另外安裝 Visual C++ 可轉散發套件，
+# 發行時只有一個 ForgotShift.exe。
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

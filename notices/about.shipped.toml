@@ -1,0 +1,18 @@
+# 產生 THIRD-PARTY-NOTICES.md 用的 cargo-about 設定：只列出會進到 exe 的套件。
+# 允許的授權清單要和 repo 根目錄的 about.toml 保持一致。
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "CC0-1.0",
+]
+targets = ["x86_64-pc-windows-msvc"]
+private = { ignore = true }
+# 只在建置或測試時用到的套件不會進到 exe，所以不列入清單；它們的授權仍然由 about.toml 檢查。
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

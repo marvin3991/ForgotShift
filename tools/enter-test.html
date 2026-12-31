@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<!--
+  ForgotShift 擋 Enter 的實測用網頁。
+
+  用法：用 Chrome 或 Edge 直接開啟這個檔案，點一下輸入框，在英文模式下打「明天早上」
+  （畫面上出現 au/6wu0 yl3g;4），看到提示後按 Enter：第一次被擋下，再按一次轉成中文，第三次才送出。
+  做完按「複製結果」，把整份紀錄貼到要留存的地方。
+
+  這一頁不載入任何外部資源，也不送出任何資料。按 Enter 只會把輸入框的文字移到下面的
+  紀錄並清空，用來代替「按 Enter 就把訊息送出去」的聊天輸入框。
+
+  怎麼看結果：
+  - 送出亂碼：Enter 沒有被擋下，原文直接送出。按過 Esc 之後再送出的也算在這裡。
+  - 空白 Enter：輸入框是空的時候收到 Enter，表示前一次 Enter 已經把文字送出去了。
+  - 只收到 Enter 放開：按下被擋住，放開卻漏了過來。被擋下的 Enter 兩個都要擋。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>ForgotShift 擋 Enter 測試頁</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.6 "Microsoft JhengHei UI", "Segoe UI", sans-serif; max-width: 760px; margin: 32px auto; padding: 0 20px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .note { color: GrayText; margin: 0 0 16px; font-size: 14px; }
+  textarea { width: 100%; box-sizing: border-box; font: 20px/1.5 Consolas, "Microsoft JhengHei UI", monospace; padding: 10px 12px; border: 2px solid GrayText; border-radius: 8px; resize: vertical; }
+  textarea:focus { outline: none; border-color: Highlight; }
+  .counters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0; }
+  .counter { border: 1px solid GrayText; border-radius: 8px; padding: 8px 10px; }
+  .counter b { display: block; font-size: 26px; line-height: 1.2; }
+  .counter span { font-size: 13px; color: GrayText; }
+  .bad b { color: #c62828; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button { font: inherit; padding: 6px 16px; border-radius: 6px; border: 1px solid GrayText; cursor: pointer; }
+  #copied { font-size: 14px; color: GrayText; }
+  pre { font: 14px/1.5 Consolas, "Microsoft JhengHei UI", monospace; border: 1px solid GrayText; border-radius: 8px; padding: 10px 12px; height: 260px; overflow: auto; margin: 0; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>ForgotShift 擋 Enter 測試頁</h1>
+<p class="note">這一頁不連網路。在輸入框按 Enter 會「送出」：文字移到下面的紀錄，輸入框清空。Shift+Enter 換行。</p>
+
+<textarea id="box" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus></textarea>
+
+<div class="counters" id="counters"></div>
+
+<div class="bar">
+  <button id="copy" type="button">複製結果</button>
+  <button id="reset" type="button">歸零</button>
+  <span id="copied"></span>
+</div>
+
+<pre id="log"></pre>
+
+<script>
+'use strict';
+
+// 測試用的句子：「明天早上」和它在英文模式下打出來的樣子。
+const EXPECT_ZH = '明天早上';
+const EXPECT_RAW = 'au/6wu0 yl3g;4';
+// 輸入法正在處理按鍵時，瀏覽器回報的 keyCode（DOM 規格的固定值）。
+const IME_PROCESSING_KEYCODE = 229;
+
+const KINDS = [
+  { id: 'zh', label: '送出中文' },
+  { id: 'raw', label: '送出亂碼' },
+  { id: 'other', label: '送出其他' },
+  { id: 'empty', label: '空白 Enter' },
+  { id: 'orphan', label: '只收到 Enter 放開', bad: true },
+  { id: 'shift', label: 'Shift+Enter' },
+  { id: 'ctrl', label: 'Ctrl+Enter' },
+];
+
+const box = document.getElementById('box');
+const logEl = document.getElementById('log');
+const countersEl = document.getElementById('counters');
+const copiedEl = document.getElementById('copied');
+
+let events = [];
+let enterDown = false;
+
+function isEnter(e) {
+  return e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter';
+}
+
+function stamp() {
+  const d = new Date();
+  return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+}
+
+function classify(text) {
+  if (text === '') return 'empty';
+  if (text === EXPECT_ZH) return 'zh';
+  if (text === EXPECT_RAW) return 'raw';
+  return 'other';
+}
+
+function record(kind, text) {
+  events.push({ n: events.length + 1, time: stamp(), kind, text });
+  render();
+}
+
+function counts() {
+  const result = {};
+  for (const kind of KINDS) result[kind.id] = 0;
+  for (const event of events) result[event.kind] += 1;
+  return result;
+}
+
+function label(id) {
+  return KINDS.find(kind => kind.id === id).label;
+}
+
+function lines() {
+  // 換行改成看得見的記號，一筆紀錄才會維持一行。
+  return events.map(e => `#${e.n} ${e.time} ${label(e.kind)}` + (e.text === '' ? '' : ` 「${e.text.replace(/\n/g, '⏎')}」`));
+}
+
+function summary() {
+  const c = counts();
+  const head = KINDS.map(kind => `${kind.label} ${c[kind.id]}`).join('｜');
+  return ['ForgotShift 擋 Enter 測試頁', head, ...lines()].join('\n');
+}
+
+function render() {
+  const c = counts();
+  countersEl.replaceChildren(...KINDS.map(kind => {
+    const cell = document.createElement('div');
+    cell.className = 'counter' + (kind.bad && c[kind.id] > 0 ? ' bad' : '');
+    const number = document.createElement('b');
+    number.textContent = String(c[kind.id]);
+    const name = document.createElement('span');
+    name.textContent = kind.label;
+    cell.append(number, name);
+    return cell;
+  }));
+  logEl.textContent = lines().join('\n');
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+box.addEventListener('keydown', e => {
+  if (!isEnter(e)) return;
+  enterDown = true;
+  // 輸入法還在組字：這個 Enter 是給輸入法的，不算送出。
+  if (e.isComposing || e.keyCode === IME_PROCESSING_KEYCODE) return;
+  if (e.repeat) { e.preventDefault(); return; }
+  // Shift+Enter 照常換行，只記一筆。
+  if (e.shiftKey) { record('shift', box.value); return; }
+  e.preventDefault();
+  if (e.ctrlKey) { record('ctrl', box.value); return; }
+  const text = box.value;
+  record(classify(text), text);
+  box.value = '';
+});
+
+box.addEventListener('keyup', e => {
+  if (!isEnter(e)) return;
+  // 沒收到按下、只收到放開：按下被擋住，放開卻漏了過來。
+  if (!enterDown) record('orphan', box.value);
+  enterDown = false;
+});
+
+async function copyResult() {
+  const text = summary();
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const holder = document.createElement('textarea');
+    holder.value = text;
+    document.body.append(holder);
+    holder.select();
+    document.execCommand('copy');
+    holder.remove();
+  }
+  copiedEl.textContent = `已複製 ${events.length} 筆（${stamp()}）`;
+  box.focus();
+}
+
+document.getElementById('copy').addEventListener('click', copyResult);
+document.getElementById('reset').addEventListener('click', () => {
+  events = [];
+  enterDown = false;
+  box.value = '';
+  copiedEl.textContent = '';
+  render();
+  box.focus();
+});
+
+render();
+</script>
+</body>
+</html>

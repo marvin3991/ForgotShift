@@ -1,0 +1,133 @@
+# 每次 push 到 main 和每個 PR 都執行。
+#
+# - check：格式、靜態檢查、全部測試，以及在 Windows 上建置發行版、檢查 exe、收集發行檔。
+# - licenses：第三方授權清單和相依套件的檢查。這一項和平台無關，放在 Linux 上比較快。
+#
+# 引用的 action 都固定在完整的 commit，註解是對應的版本。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: 建置與測試（Windows）
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 版本與元件寫在 rust-toolchain.toml，這一步會照著安裝。
+      - name: 安裝固定版本的 Rust
+        run: |
+          rustup toolchain install
+          rustup show
+
+      - name: 格式
+        run: cargo fmt --all -- --check
+
+      - name: 靜態檢查
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: 測試
+        run: cargo test --workspace --locked
+
+      - name: 建置發行版
+        run: cargo build --release --locked -p forgotshift-app
+
+      # exe 不能引用 winhttp.dll、wininet.dll、urlmon.dll；ws2_32.dll 出現時要查明原因。
+      - name: 檢查 exe 引用的程式庫
+        run: cargo run --locked -p xtask -- imports target/release/ForgotShift.exe
+
+      # 把每個畫面畫成圖檔：確認視窗建得起來、版面畫得出來。不裝鍵盤攔截，也不顯示視窗。
+      - name: 畫出每個畫面
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'screens'
+          $data = Join-Path $env:RUNNER_TEMP 'data'
+          New-Item -ItemType Directory -Force -Path $out, $data | Out-Null
+          $exe = (Resolve-Path target/release/ForgotShift.exe).Path
+          $views = 'general', 'apps', 'phrases', 'nohint', 'about', 'about-license', 'licenses', 'first-run'
+          foreach ($view in $views) {
+            foreach ($dpi in 96, 144) {
+              $file = Join-Path $out "$view-$dpi.bmp"
+              $run = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @('--data-dir', $data, '--render', $view, $file, '--dpi', $dpi)
+              if ($run.ExitCode -ne 0) { throw "畫 $view（DPI $dpi）失敗，結束代碼 $($run.ExitCode)" }
+              if (-not (Test-Path $file) -or (Get-Item $file).Length -eq 0) { throw "沒有產生 $file" }
+            }
+          }
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - name: 上傳畫面圖檔
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens/*.bmp
+          if-no-files-found: error
+          retention-days: 7
+
+      # 發行要附的四個檔案。收集之前會再檢查一次 exe，並確認內嵌的授權文字和 repo 相同。
+      - name: 收集發行檔
+        run: cargo run --locked -p xtask -- package target/release/ForgotShift.exe dist
+
+      # 檢查碼是工具自己算的，這裡用 Windows 內建的指令再算一次，兩邊要相同。
+      - name: 核對檢查碼
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lines = @(Get-Content dist/SHA256SUMS.txt)
+          if ($lines.Count -ne 3) { throw "SHA256SUMS.txt 應該有 3 行，實際 $($lines.Count) 行" }
+          foreach ($line in $lines) {
+            $expected, $name = $line -split '  ', 2
+            $actual = (Get-FileHash (Join-Path dist $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "$name 的檢查碼不符：清單 $expected，實際 $actual" }
+            "$name 相符"
+          }
+
+      # 這裡不建立 tag 和 Release（那是 release.yml 的事），打包結果只放在這次執行的附件裡。
+      # 來自 fork 的 PR 不上傳：那是別人改過的 exe，不能以這個 repo 的附件出現。建置與檢查照做。
+      - name: 上傳發行檔
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ForgotShift
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  licenses:
+    name: 授權清單與相依套件
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安裝固定版本的 Rust
+        run: |
+          rustup toolchain install
+          rustup show
+
+      # 版本固定，產生的清單才不會因為工具更新而改變。更新版本時要重新產生清單並一起 commit。
+      - name: 安裝 cargo-about
+        run: cargo install cargo-about --locked --version 0.9.3 --features cli
+
+      # 重新產生一次並和 repo 內的檔案比對；授權不在允許清單的套件會讓這一步失敗。
+      - name: 第三方授權清單和 repo 一致
+        run: cargo run --locked -p xtask -- notices --check
+
+      # 相依套件不能帶進網路用戶端。
+      - name: 沒有網路相關的套件
+        run: cargo run --locked -p xtask -- no-network

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 261 261">
+  <title>Up Arrow</title>
+  <defs>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="14" y1="246" x2="281" y2="67">
+      <stop stop-color="#216CD2"/>
+      <stop offset=".16" stop-color="#207BCB"/>
+      <stop offset=".30" stop-color="#1A8BBE"/>
+      <stop offset=".43" stop-color="#15A6B6"/>
+      <stop offset=".56" stop-color="#15BEB8"/>
+      <stop offset=".67" stop-color="#24D5BC"/>
+      <stop offset=".80" stop-color="#3EDEBD"/>
+      <stop offset=".92" stop-color="#65E8C8"/>
+      <stop offset="1" stop-color="#87EFD0"/>
+    </linearGradient>
+    <linearGradient id="navy" gradientUnits="userSpaceOnUse" x1="23" y1="242" x2="229" y2="11">
+      <stop stop-color="#0C1A27"/>
+      <stop offset=".58" stop-color="#0D1B28"/>
+      <stop offset="1" stop-color="#0E1C29"/>
+    </linearGradient>
+    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="35.36" y1="150.4" x2="151.1" y2="52">
+      <stop stop-color="#1C69D0"/>
+      <stop offset=".10" stop-color="#1C78CD"/>
+      <stop offset=".20" stop-color="#158DCA"/>
+      <stop offset=".315" stop-color="#14A5BF"/>
+      <stop offset=".45" stop-color="#18BCB7"/>
+      <stop offset=".57" stop-color="#21C7B8"/>
+      <stop offset=".70" stop-color="#2BD2B6"/>
+      <stop offset=".81" stop-color="#39DDBD"/>
+      <stop offset=".905" stop-color="#55E7C6"/>
+      <stop offset="1" stop-color="#7DEFCF"/>
+    </linearGradient>
+  </defs>
+  <rect id="frame" y="2" width="261" height="257" rx="34.5" fill="url(#rim)"/>
+  <rect id="background" x="5.5" y="7.55" width="250.1" height="245.95" rx="28.95" fill="url(#navy)"/>
+  <path id="arrow" fill="url(#spectrum)" fill-rule="evenodd"
+        d="M130.6 44.4 L225.12 150.4 H171.5 V210.32 H88.82 V150.4 H35.36 Z
+           M130.6 65.08 L65.04 136.26 H103.19 V196.12 H157.4 V136.26 H195.85 Z"/>
+</svg>

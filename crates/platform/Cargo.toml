@@ -1,0 +1,31 @@
+[package]
+name = "forgotshift-platform"
+description = "輸入法狀態、游標位置、密碼欄、送出按鍵。所有跨程式查詢都有時限。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints.rust]
+# 呼叫 Windows API 需要 unsafe。每一處都要寫明為什麼安全。
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+
+[target.'cfg(windows)'.dependencies]
+forgotshift-hook = { path = "../hook" }
+forgotshift-state = { path = "../state" }
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_Ime",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -1,0 +1,7 @@
+# 固定 Rust 版本：THIRD-PARTY-NOTICES.md 會列出 Rust 標準函式庫的版本，要和實際建置用的一致。
+# 更新版本時，同時執行 cargo run -p xtask -- notices 並一起 commit。
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"
